@@ -336,7 +336,7 @@ export function TreemapView(props: TreemapViewProps) {
           </>
         ) : (
           <span className="ctf-tm-status-meta">
-            双击下钻/打开 · A/D 后退前进 · 拖拽归类 · 右键菜单
+            双击下钻/打开 · Esc 返回上级 · 拖拽归类 · 右键菜单
           </span>
         )}
       </div>

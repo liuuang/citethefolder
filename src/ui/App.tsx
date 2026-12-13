@@ -76,19 +76,9 @@ function MindmapWorkspace() {
   viewStyleRef.current = viewStyle;
   const annotatingRef = useRef(annotating);
   annotatingRef.current = annotating;
-  const historyRef = useRef<{ stack: Target[]; index: number }>({ stack: [], index: -1 });
+  const contextMenuRef = useRef(contextMenu);
+  contextMenuRef.current = contextMenu;
   const canvasRef = useRef<HTMLDivElement | null>(null);
-
-  const pushHistory = useCallback((next: Target | null) => {
-    if (!next) return;
-    const h = historyRef.current;
-    const current = h.index >= 0 ? h.stack[h.index] : null;
-    if (targetEquals(current ?? null, next)) return;
-    const trimmed = h.stack.slice(0, h.index + 1);
-    trimmed.push(next);
-    if (trimmed.length > 50) trimmed.shift();
-    historyRef.current = { stack: trimmed, index: trimmed.length - 1 };
-  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -109,15 +99,11 @@ function MindmapWorkspace() {
         const snap = await call("getSnapshot", { target: fetchTarget });
         setSnapshot(snap);
         if (resolvedTarget) {
-          pushHistory(resolvedTarget);
           if (!targetEquals(targetRef.current, resolvedTarget)) {
             setTarget(resolvedTarget);
           }
-        } else if (snap) {
-          pushHistory(snap.target);
-          if (!targetEquals(targetRef.current, snap.target)) {
-            setTarget(snap.target);
-          }
+        } else if (snap && !targetEquals(targetRef.current, snap.target)) {
+          setTarget(snap.target);
         }
       } catch (error) {
         showToast(error instanceof Error ? error.message : String(error));
@@ -163,7 +149,6 @@ function MindmapWorkspace() {
           setSelectedKey(null);
           const prev = targetRef.current;
           setTarget(event.target);
-          pushHistory(event.target);
           // 连贯导图模式下，同库切换只需移动视口，无需重新截断树
           if (
             viewStyleRef.current === "mindmap" &&
@@ -179,19 +164,17 @@ function MindmapWorkspace() {
         setFollowSelection(false);
         setSelectedKey(null);
         setTarget(event.target);
-        pushHistory(event.target);
         void loadSnapshot(event.target);
       }
     });
-  }, [loadSnapshot, mode, pushHistory]);
+  }, [loadSnapshot, mode]);
 
-  const applyNavigation = useCallback(
-    (nextTarget: Target, recordHistory: boolean) => {
+  const navigateTo = useCallback(
+    (nextTarget: Target) => {
       if (mode === "tab") setFollowSelection(false);
       setSelectedKey(null);
       const prev = targetRef.current;
       setTarget(nextTarget);
-      if (recordHistory) pushHistory(nextTarget);
       void call("selectCollection", { target: nextTarget }).catch(() => {});
       if (
         viewStyleRef.current === "mindmap" &&
@@ -202,14 +185,7 @@ function MindmapWorkspace() {
       }
       void loadSnapshot(nextTarget);
     },
-    [loadSnapshot, mode, pushHistory],
-  );
-
-  const navigateTo = useCallback(
-    (nextTarget: Target) => {
-      applyNavigation(nextTarget, true);
-    },
-    [applyNavigation],
+    [loadSnapshot, mode],
   );
 
   const handleSelectNode = useCallback(
@@ -224,7 +200,6 @@ function MindmapWorkspace() {
         };
         if (viewStyleRef.current === "mindmap") {
           setTarget(nextTarget);
-          pushHistory(nextTarget);
         }
         void call("selectCollection", { target: nextTarget }).catch(() => {});
       } else {
@@ -234,7 +209,7 @@ function MindmapWorkspace() {
         }).catch(() => {});
       }
     },
-    [pushHistory, snapshot],
+    [snapshot],
   );
 
   const persistMeta = useCallback(
@@ -478,10 +453,11 @@ function MindmapWorkspace() {
     }));
   }, [snapshot, viewStyle, focusPath]);
 
-  // 快捷键 A 后退、D 前进（输入框与弹窗激活时不拦截）
+  // 快捷键 Esc 返回父级文件夹（弹窗、菜单或输入框激活时不拦截）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (annotatingRef.current) return;
+      if (e.key !== "Escape") return;
+      if (annotatingRef.current || contextMenuRef.current) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (
@@ -493,33 +469,15 @@ function MindmapWorkspace() {
       ) {
         return;
       }
-      const key = e.key.toLowerCase();
-      if (key !== "a" && key !== "d") return;
-
-      const h = historyRef.current;
-      if (key === "a") {
-        if (h.index > 0) {
-          e.preventDefault();
-          h.index -= 1;
-          applyNavigation(h.stack[h.index]!, false);
-        } else if (snapshot && displayBreadcrumbs.length >= 2) {
-          // 无更早历史时退回上一级分类
-          e.preventDefault();
-          const parentCrumb = displayBreadcrumbs[displayBreadcrumbs.length - 2]!;
-          applyNavigation(
-            { libraryID: snapshot.target.libraryID, collectionID: parentCrumb.id },
-            true,
-          );
-        }
-      } else if (key === "d" && h.index >= 0 && h.index < h.stack.length - 1) {
+      if (snapshot && displayBreadcrumbs.length >= 2) {
         e.preventDefault();
-        h.index += 1;
-        applyNavigation(h.stack[h.index]!, false);
+        const parentCrumb = displayBreadcrumbs[displayBreadcrumbs.length - 2]!;
+        navigateTo({ libraryID: snapshot.target.libraryID, collectionID: parentCrumb.id });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [applyNavigation, displayBreadcrumbs, snapshot]);
+  }, [displayBreadcrumbs, navigateTo, snapshot]);
 
   const layout = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
