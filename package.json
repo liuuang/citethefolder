@@ -1,6 +1,6 @@
 {
   "name": "citethefolder",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "以思维导图视窗浏览、批注并双向管理 Zotero 分类",

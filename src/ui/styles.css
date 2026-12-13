@@ -712,7 +712,13 @@
 }
 
 .ctf-tm-block.is-dimmed {
-  opacity: 0.28;
+  opacity: 0.25;
+  filter: brightness(0.82);
+}
+
+.ctf-tm-block.is-dimmed.is-hovered {
+  opacity: 0.65;
+  filter: brightness(0.95);
 }
 
 .ctf-tm-block.is-drop-target {

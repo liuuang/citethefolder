@@ -11,6 +11,7 @@ interface TreemapViewProps {
   matches: Set<string>;
   selectedKey: string | null;
   onSelect: (laid: LaidOutNode) => void;
+  onClearSelection: () => void;
   onDrillDown: (collectionID: number) => void;
   onOpenItem: (itemID: number) => void;
   onContextMenu: (x: number, y: number, screenX: number, screenY: number, laid: LaidOutNode) => void;
@@ -73,6 +74,22 @@ export function TreemapView(props: TreemapViewProps) {
   const hoveredAnn = hovered ? snapshot.meta.annotations[annotationKey(hovered.node)] : undefined;
   const hoveredStyle = hovered ? nodeVisualStyle(hovered.node, hovered.hasVisibleChildren) : null;
 
+  // 聚焦渐隐：选中某个色块时，非当前分支的其他色块变暗变半透明
+  const selectedBlock = useMemo(() => {
+    if (hasSearch || !props.selectedKey) return null;
+    return blocks.find((b) => annotationKey(b.node) === props.selectedKey) ?? null;
+  }, [blocks, hasSearch, props.selectedKey]);
+
+  const isRelatedToSelected = (block: TreemapBlock): boolean => {
+    if (!selectedBlock) return true;
+    if (block.id === selectedBlock.id) return true;
+    // 子孙块：id 以 selectedBlock.id + "/" 开头
+    if (block.id.startsWith(`${selectedBlock.id}/`)) return true;
+    // 祖先外框：selectedBlock.id 以 block.id + "/" 开头
+    if (selectedBlock.id.startsWith(`${block.id}/`)) return true;
+    return false;
+  };
+
   const updatePointer = (e: React.MouseEvent) => {
     const el = stageRef.current;
     if (!el) return;
@@ -87,6 +104,9 @@ export function TreemapView(props: TreemapViewProps) {
         className="ctf-treemap-stage"
         onMouseMove={updatePointer}
         onMouseLeave={() => setHovered(null)}
+        onClick={(e) => {
+          if (e.target === stageRef.current) props.onClearSelection();
+        }}
         onContextMenu={(e) => {
           // 右键空白区域时，针对当前根分类弹出菜单
           if (e.target !== stageRef.current) return;
@@ -112,7 +132,8 @@ export function TreemapView(props: TreemapViewProps) {
           const visual = nodeVisualStyle(block.node, block.hasVisibleChildren);
           const baseColor = ann?.color || visual.color;
           const isMatch = hasSearch && matches.has(aKey);
-          const isDimmed = hasSearch && !isMatch && !block.hasVisibleChildren;
+          const isFocusDimmed = Boolean(selectedBlock) && !isRelatedToSelected(block);
+          const isDimmed = (hasSearch && !isMatch && !block.hasVisibleChildren) || isFocusDimmed;
           const isHovered = hovered?.id === block.id;
           const isSelected = props.selectedKey === aKey;
           const isDropTarget = dropTargetId === block.id;

@@ -8,6 +8,7 @@ import {
   type OnNodeDrag,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dimFilter, dimFor, edgeDistance, focusDistances } from "../domain/focusDim";
 import { findCollectionPath, layoutTree, searchTree, type LaidOutNode } from "../domain/layout";
 import {
   annotationKey,
@@ -550,6 +551,23 @@ function MindmapWorkspace() {
     };
   }, [focusMindmapCamera]);
 
+  const focusDistancesMap = useMemo(() => {
+    if (viewStyle !== "mindmap" || search.trim().length > 0 || layout.nodes.length === 0) {
+      return null;
+    }
+    let focusId: string | null = null;
+    if (selectedKey) {
+      focusId = layout.nodes.find((n) => annotationKey(n.node) === selectedKey)?.id ?? null;
+    } else if (focusedCollectionID !== null) {
+      focusId =
+        layout.nodes.find(
+          (n) => n.node.kind === "collection" && n.node.id === focusedCollectionID,
+        )?.id ?? null;
+    }
+    if (!focusId) return null;
+    return focusDistances(layout.edges, [focusId]);
+  }, [viewStyle, search, layout.nodes, layout.edges, selectedKey, focusedCollectionID]);
+
   const flowNodes = useMemo<FlowNode[]>(() => {
     if (!snapshot) return [];
     const hasSearch = search.trim().length > 0;
@@ -558,6 +576,14 @@ function MindmapWorkspace() {
       const ann = snapshot.meta.annotations[aKey];
       const isMatch = hasSearch && searchResult.matches.has(aKey);
       const isDimmed = hasSearch && !isMatch && laid.depth > 0;
+      const dim = focusDistancesMap ? dimFor(focusDistancesMap.get(laid.id)) : null;
+      const focusStyle = dim
+        ? {
+            opacity: dim.opacity,
+            filter: dimFilter(dim),
+            transition: "opacity 180ms ease, filter 180ms ease",
+          }
+        : undefined;
 
       if (laid.node.kind === "collection") {
         const isTarget = dropTarget?.id === laid.id;
@@ -566,6 +592,7 @@ function MindmapWorkspace() {
           type: "collection",
           position: { x: laid.x, y: laid.y },
           draggable: laid.depth > 0,
+          style: focusStyle,
           data: {
             laid,
             node: laid.node,
@@ -594,6 +621,7 @@ function MindmapWorkspace() {
         type: "item",
         position: { x: laid.x, y: laid.y },
         draggable: true,
+        style: focusStyle,
         data: {
           laid,
           node: laid.node,
@@ -612,6 +640,7 @@ function MindmapWorkspace() {
     search,
     layout.nodes,
     searchResult.matches,
+    focusDistancesMap,
     dropTarget,
     isLibraryRoot,
     selectedKey,
@@ -624,15 +653,25 @@ function MindmapWorkspace() {
   ]);
 
   const flowEdges = useMemo<Edge[]>(() => {
-    return layout.edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      type: "smoothstep",
-      animated: false,
-      style: { strokeWidth: compact ? 1.2 : 1.5 },
-    }));
-  }, [layout.edges, compact]);
+    return layout.edges.map((edge) => {
+      const dist = focusDistancesMap
+        ? edgeDistance(focusDistancesMap, edge.source, edge.target)
+        : undefined;
+      const opacity = focusDistancesMap ? dimFor(dist).opacity : 1;
+      return {
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        type: "smoothstep",
+        animated: false,
+        style: {
+          strokeWidth: compact ? 1.2 : 1.5,
+          opacity,
+          transition: "opacity 180ms ease",
+        },
+      };
+    });
+  }, [layout.edges, compact, focusDistancesMap]);
 
   // 拖拽命中目标分类检测
   const findCollectionHit = useCallback(
@@ -823,6 +862,7 @@ function MindmapWorkspace() {
             matches={searchResult.matches}
             selectedKey={selectedKey}
             onSelect={handleSelectNode}
+            onClearSelection={() => setSelectedKey(null)}
             onDrillDown={handleDrillDown}
             onOpenItem={handleOpenItem}
             onContextMenu={handleNodeContextMenu}
@@ -840,6 +880,7 @@ function MindmapWorkspace() {
               edges={flowEdges}
               nodeTypes={nodeTypes}
               onNodeClick={onNodeClick}
+              onPaneClick={() => setSelectedKey(null)}
               onNodeDrag={onNodeDrag}
               onNodeDragStop={onNodeDragStop}
               onNodeContextMenu={onNodeContextMenu}
