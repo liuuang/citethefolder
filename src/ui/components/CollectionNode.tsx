@@ -1,4 +1,5 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import { nodeVisualStyle } from "../../domain/formatColor";
 import type { LaidOutNode } from "../../domain/layout";
 import type { CollectionTree, NodeAnnotation } from "../../domain/types";
 
@@ -56,8 +57,9 @@ export function CollectionNode({ data }: NodeProps<CollectionFlowNode>) {
       style={{
         width: laid.width,
         minHeight: laid.height,
-        borderLeftColor: annotation?.color || undefined,
+        borderLeftColor: annotation?.color || nodeVisualStyle(node, hasChildren).color,
       }}
+      title={`${node.name}（文件夹 · ${node.childCollectionCount} 子分类，${node.itemCount} 文献）`}
       onDoubleClick={(e) => {
         e.stopPropagation();
         if (!isRoot && !isLibraryRoot) {

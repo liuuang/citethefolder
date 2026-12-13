@@ -32,18 +32,20 @@ export function TopBar(props: TopBarProps) {
     if (!immediate) {
       const targetEl = downEvent.target as HTMLElement | null;
       if (targetEl?.closest("button, input")) return;
+    } else {
+      downEvent.stopPropagation();
     }
-    const startX = downEvent.screenX;
-    const startY = downEvent.screenY;
+    const startX = downEvent.clientX;
+    const startY = downEvent.clientY;
     if (immediate) {
       downEvent.preventDefault();
       props.onStartDockDrag(startX, startY);
       return;
     }
     const onMove = (e: MouseEvent) => {
-      if (Math.hypot(e.screenX - startX, e.screenY - startY) >= 5) {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) >= 5) {
         cleanup();
-        props.onStartDockDrag?.(e.screenX, e.screenY);
+        props.onStartDockDrag?.(e.clientX, e.clientY);
       }
     };
     const cleanup = () => {
@@ -63,7 +65,7 @@ export function TopBar(props: TopBarProps) {
         {compact && (
           <span
             className="ctf-drag-grip"
-            title="拖动可停靠到左侧、右侧或底部"
+            title="拖动可停靠到最上、最下、最左或最右"
             onMouseDown={(e) => beginDrag(e, true)}
           >
             ⋮⋮

@@ -18,6 +18,8 @@ export interface ItemLeaf {
   key: string;
   title: string;
   itemType: string;
+  /** 主附件格式（如 pdf / epub / html / office / text / image），无附件时为空。 */
+  format?: string;
   creator: string;
   year: string;
   hasPdf: boolean;

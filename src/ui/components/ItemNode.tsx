@@ -1,4 +1,5 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import { itemVisualStyle } from "../../domain/formatColor";
 import type { LaidOutNode } from "../../domain/layout";
 import type { ItemLeaf, NodeAnnotation } from "../../domain/types";
 
@@ -18,6 +19,7 @@ export type ItemFlowNode = Node<ItemNodeData, "item">;
 
 export function ItemNode({ data }: NodeProps<ItemFlowNode>) {
   const { laid, node, annotation, isSelected, isMatch, isDimmed, compact } = data;
+  const visual = itemVisualStyle(node);
   const subtitle = [node.creator, node.year].filter(Boolean).join(" · ");
 
   return (
@@ -35,8 +37,9 @@ export function ItemNode({ data }: NodeProps<ItemFlowNode>) {
       style={{
         width: laid.width,
         minHeight: laid.height,
-        borderLeftColor: annotation?.color || undefined,
+        borderLeftColor: annotation?.color || visual.color,
       }}
+      title={`${node.title}（${visual.label}${subtitle ? ` · ${subtitle}` : ""}）`}
       onDoubleClick={(e) => {
         e.stopPropagation();
         data.onOpenItem(node.id);

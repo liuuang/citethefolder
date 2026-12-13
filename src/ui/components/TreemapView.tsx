@@ -1,18 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { nodeVisualStyle } from "../../domain/formatColor";
 import type { LaidOutNode } from "../../domain/layout";
 import { layoutTreemap, type TreemapBlock } from "../../domain/treemap";
 import { annotationKey, type MindmapSnapshot } from "../../domain/types";
-
-const BRANCH_PALETTE = [
-  "#3b82f6", // blue
-  "#10b981", // emerald
-  "#f59e0b", // amber
-  "#8b5cf6", // violet
-  "#ec4899", // pink
-  "#06b6d4", // cyan
-  "#f97316", // orange
-  "#14b8a6", // teal
-];
 
 interface TreemapViewProps {
   snapshot: MindmapSnapshot;
@@ -49,6 +39,7 @@ export function TreemapView(props: TreemapViewProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [hovered, setHovered] = useState<TreemapBlock | null>(null);
+  const [pointer, setPointer] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState<TreemapBlock | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
 
@@ -80,12 +71,21 @@ export function TreemapView(props: TreemapViewProps) {
 
   const hasSearch = search.trim().length > 0;
   const hoveredAnn = hovered ? snapshot.meta.annotations[annotationKey(hovered.node)] : undefined;
+  const hoveredStyle = hovered ? nodeVisualStyle(hovered.node, hovered.hasVisibleChildren) : null;
+
+  const updatePointer = (e: React.MouseEvent) => {
+    const el = stageRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setPointer({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+  };
 
   return (
     <div className="ctf-treemap-wrap">
       <div
         ref={stageRef}
         className="ctf-treemap-stage"
+        onMouseMove={updatePointer}
         onMouseLeave={() => setHovered(null)}
         onContextMenu={(e) => {
           // 右键空白区域时，针对当前根分类弹出菜单
@@ -109,8 +109,8 @@ export function TreemapView(props: TreemapViewProps) {
         {blocks.map((block) => {
           const aKey = annotationKey(block.node);
           const ann = snapshot.meta.annotations[aKey];
-          const baseColor =
-            ann?.color || BRANCH_PALETTE[block.branchIndex % BRANCH_PALETTE.length]!;
+          const visual = nodeVisualStyle(block.node, block.hasVisibleChildren);
+          const baseColor = ann?.color || visual.color;
           const isMatch = hasSearch && matches.has(aKey);
           const isDimmed = hasSearch && !isMatch && !block.hasVisibleChildren;
           const isHovered = hovered?.id === block.id;
@@ -118,6 +118,8 @@ export function TreemapView(props: TreemapViewProps) {
           const isDropTarget = dropTargetId === block.id;
           const isCollection = block.node.kind === "collection";
           const canDrag = block.depth > 0;
+          const fullName =
+            block.node.kind === "collection" ? block.node.name : block.node.title;
 
           const showTitle = block.rect.width >= 26 && block.rect.height >= 16;
           const minDim = Math.min(block.rect.width, block.rect.height);
@@ -163,9 +165,11 @@ export function TreemapView(props: TreemapViewProps) {
                 zIndex: block.depth,
                 ["--tm-hue" as string]: baseColor,
               }}
+              title={`${fullName}（${visual.label}）`}
               draggable={canDrag}
               onMouseEnter={(e) => {
                 e.stopPropagation();
+                updatePointer(e);
                 setHovered(block);
               }}
               onClick={(e) => {
@@ -237,7 +241,6 @@ export function TreemapView(props: TreemapViewProps) {
                 <div
                   className="ctf-tm-header"
                   style={{ height: block.headerHeight }}
-                  title={`${block.node.name}（${block.weight}）`}
                 >
                   <span className="ctf-tm-title">{block.node.name}</span>
                   {block.rect.width >= 72 && (
@@ -275,22 +278,59 @@ export function TreemapView(props: TreemapViewProps) {
             </div>
           );
         })}
+
+        {hovered && hoveredStyle && !dragging && (
+          <div
+            className="ctf-tm-tooltip"
+            style={{
+              left: Math.min(Math.max(6, pointer.x + 12), Math.max(6, size.width - 230)),
+              top:
+                pointer.y + 76 > size.height
+                  ? Math.max(6, pointer.y - 68)
+                  : pointer.y + 14,
+            }}
+          >
+            <div className="ctf-tm-tooltip-head">
+              <span
+                className="ctf-tm-tooltip-swatch"
+                style={{ backgroundColor: hoveredAnn?.color || hoveredStyle.color }}
+              />
+              <span className="ctf-tm-tooltip-kind">{hoveredStyle.label}</span>
+            </div>
+            <div className="ctf-tm-tooltip-title">
+              {hovered.node.kind === "collection" ? hovered.node.name : hovered.node.title}
+            </div>
+            <div className="ctf-tm-tooltip-meta">
+              {hovered.node.kind === "collection"
+                ? `${hovered.node.childCollectionCount} 子分类 · ${hovered.node.itemCount} 文献`
+                : [hovered.node.creator, hovered.node.year].filter(Boolean).join(" · ")}
+            </div>
+            {hoveredAnn?.note && (
+              <div className="ctf-tm-tooltip-note">{hoveredAnn.note}</div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="ctf-tm-statusbar">
-        {hovered ? (
+        {hovered && hoveredStyle ? (
           <>
+            <span
+              className="ctf-tm-tooltip-swatch"
+              style={{ backgroundColor: hoveredAnn?.color || hoveredStyle.color }}
+            />
             <span className="ctf-tm-status-name">
               {hovered.node.kind === "collection"
                 ? hovered.node.name
                 : hovered.node.title}
             </span>
             <span className="ctf-tm-status-meta">
+              {hoveredStyle.label}
               {hovered.node.kind === "collection"
-                ? `${hovered.node.childCollectionCount} 子分类 · ${hovered.node.itemCount} 文献`
-                : [hovered.node.hasPdf ? "PDF" : "", hovered.node.creator, hovered.node.year]
-                    .filter(Boolean)
-                    .join(" · ")}
+                ? ` · ${hovered.node.childCollectionCount} 子分类 · ${hovered.node.itemCount} 文献`
+                : [hovered.node.creator, hovered.node.year].filter(Boolean).length > 0
+                  ? ` · ${[hovered.node.creator, hovered.node.year].filter(Boolean).join(" · ")}`
+                  : ""}
               {hoveredAnn?.note ? ` · ${hoveredAnn.note}` : ""}
             </span>
           </>

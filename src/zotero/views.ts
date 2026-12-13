@@ -1,10 +1,10 @@
-/** 两种视窗：Zotero 独立标签页 + 可停靠左/右/下三侧的迷你导图栏。 */
+/** 两种视窗：Zotero 独立标签页 + 可停靠上/下/左/右四边的迷你导图栏。 */
 
 import { config } from "../../package.json";
 import type { Target } from "../domain/types";
 import { SIDEBAR_FRAME_ID, TAB_FRAME_ID } from "./hostBridge";
 
-export type DockPosition = "left" | "right" | "bottom";
+export type DockPosition = "top" | "bottom" | "left" | "right";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 export const TAB_TYPE = config.addonRef;
@@ -95,7 +95,7 @@ export function removeTab(window: Window): void {
   }
 }
 
-// ---------- 侧栏（支持左 / 右 / 下停靠） ----------
+// ---------- 侧栏（支持上 / 下 / 左 / 右四边停靠） ----------
 
 export function isSidebarVisible(): boolean {
   return Zotero.Prefs.get(PREF_VISIBLE, true) !== false;
@@ -103,7 +103,7 @@ export function isSidebarVisible(): boolean {
 
 export function getDockPosition(): DockPosition {
   const raw = String(Zotero.Prefs.get(PREF_DOCK, true) ?? "left");
-  if (raw === "right" || raw === "bottom") return raw;
+  if (raw === "top" || raw === "bottom" || raw === "right") return raw;
   return "left";
 }
 
@@ -143,20 +143,29 @@ export function installSidebar(window: Window): void {
   frame.setAttribute("style", "flex: 1; width: 100%; height: 100%; border: 0;");
   box.appendChild(frame);
 
-  if (dock === "bottom" && trees.parentElement) {
+  if ((dock === "top" || dock === "bottom") && trees.parentElement) {
     const parent = trees.parentElement;
     const height = Number(Zotero.Prefs.get(PREF_HEIGHT, true)) || 240;
-    splitter.setAttribute("resizebefore", "sibling");
-    splitter.setAttribute("resizeafter", "closest");
-    splitter.setAttribute("collapse", "after");
     splitter.setAttribute("orient", "vertical");
+    splitter.style.cursor = "ns-resize";
 
     box.setAttribute("height", String(height));
-    box.style.cssText = `min-height: 140px; height: ${height}px; width: 100%; display: flex; flex-direction: column;`;
+    box.style.cssText = `min-height: 120px; height: ${height}px; width: 100%; flex-shrink: 0; display: flex; flex-direction: column;`;
 
-    const ref = trees.nextSibling;
-    parent.insertBefore(splitter, ref);
-    parent.insertBefore(box, ref);
+    if (dock === "top") {
+      splitter.setAttribute("resizebefore", "closest");
+      splitter.setAttribute("resizeafter", "sibling");
+      splitter.setAttribute("collapse", "before");
+      parent.insertBefore(box, trees);
+      parent.insertBefore(splitter, trees);
+    } else {
+      splitter.setAttribute("resizebefore", "sibling");
+      splitter.setAttribute("resizeafter", "closest");
+      splitter.setAttribute("collapse", "after");
+      const ref = trees.nextSibling;
+      parent.insertBefore(splitter, ref);
+      parent.insertBefore(box, ref);
+    }
 
     splitter.addEventListener("mouseup", () => {
       const h = Math.round(box.getBoundingClientRect().height);
@@ -167,7 +176,7 @@ export function installSidebar(window: Window): void {
 
   const width = Number(Zotero.Prefs.get(PREF_WIDTH, true)) || 340;
   box.setAttribute("width", String(width));
-  box.style.cssText = `min-width: 220px; width: ${width}px; display: flex; flex-direction: column;`;
+  box.style.cssText = `min-width: 220px; width: ${width}px; flex-shrink: 0; display: flex; flex-direction: column;`;
 
   if (dock === "right") {
     const anchor = doc.getElementById("zotero-item-pane");
@@ -214,8 +223,11 @@ export function toggleSidebar(): boolean {
   return visible;
 }
 
-/** 拖动侧栏顶部栏时，在 Zotero 主窗口显示左/右/下停靠预览，松手切换停靠位置。 */
-export function startDockDrag(window: Window, startScreenX: number, startScreenY: number): void {
+let activeDockCleanup: (() => void) | null = null;
+
+/** 拖动侧栏顶部栏时，在 Zotero 主窗口显示上/下/左/右停靠预览，松手切换停靠位置。 */
+export function startDockDrag(window: Window, startClientX: number, startClientY: number): void {
+  activeDockCleanup?.();
   const doc = window.document;
   doc.getElementById(DOCK_OVERLAY_ID)?.remove();
 
@@ -223,6 +235,9 @@ export function startDockDrag(window: Window, startScreenX: number, startScreenY
   if (!rootEl) return;
   const areaEl = doc.getElementById("zotero-trees")?.parentElement ?? rootEl;
   const area = areaEl.getBoundingClientRect();
+  const frameEl = doc.getElementById(SIDEBAR_FRAME_ID) as HTMLIFrameElement | null;
+  const frameWin = frameEl?.contentWindow ?? null;
+  const frameRect = frameEl?.getBoundingClientRect() ?? { left: 0, top: 0 };
 
   const overlay = doc.createElementNS(XHTML_NS, "div") as HTMLDivElement;
   overlay.id = DOCK_OVERLAY_ID;
@@ -231,18 +246,28 @@ export function startDockDrag(window: Window, startScreenX: number, startScreenY
 
   const preview = doc.createElementNS(XHTML_NS, "div") as HTMLDivElement;
   preview.style.cssText =
-    "position:fixed;pointer-events:none;border-radius:6px;border:2px solid #3b82f6;background:rgba(59,130,246,0.18);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,0.6);transition:all 80ms ease;";
+    "position:fixed;pointer-events:none;border-radius:6px;border:2px solid #3b82f6;background:rgba(59,130,246,0.18);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,0.65);transition:all 80ms ease;";
   overlay.appendChild(preview);
   rootEl.appendChild(overlay);
 
   const computeDock = (clientX: number, clientY: number): DockPosition => {
-    const rx = (clientX - area.left) / Math.max(1, area.width);
-    const ry = (clientY - area.top) / Math.max(1, area.height);
-    if (ry > 0.68 && rx > 0.12 && rx < 0.88) return "bottom";
-    return rx <= 0.5 ? "left" : "right";
+    const rx = Math.max(0, Math.min(1, (clientX - area.left) / Math.max(1, area.width)));
+    const ry = Math.max(0, Math.min(1, (clientY - area.top) / Math.max(1, area.height)));
+    const dLeft = rx;
+    const dRight = 1 - rx;
+    const dTop = ry;
+    const dBottom = 1 - ry;
+    const m = Math.min(dLeft, dRight, dTop, dBottom);
+    if (m === dTop) return "top";
+    if (m === dBottom) return "bottom";
+    if (m === dRight) return "right";
+    return "left";
   };
 
+  let lastDock: DockPosition = getDockPosition();
+
   const renderPreview = (pos: DockPosition) => {
+    lastDock = pos;
     const pad = 6;
     if (pos === "left") {
       const w = Math.min(340, Math.round(area.width * 0.32));
@@ -250,48 +275,87 @@ export function startDockDrag(window: Window, startScreenX: number, startScreenY
       preview.style.top = `${area.top + pad}px`;
       preview.style.width = `${w}px`;
       preview.style.height = `${Math.max(80, area.height - pad * 2)}px`;
-      preview.textContent = "停靠到左侧";
+      preview.textContent = "停靠到最左侧";
     } else if (pos === "right") {
       const w = Math.min(340, Math.round(area.width * 0.32));
       preview.style.left = `${area.right - w - pad}px`;
       preview.style.top = `${area.top + pad}px`;
       preview.style.width = `${w}px`;
       preview.style.height = `${Math.max(80, area.height - pad * 2)}px`;
-      preview.textContent = "停靠到右侧";
+      preview.textContent = "停靠到最右侧";
+    } else if (pos === "top") {
+      const h = Math.min(240, Math.round(area.height * 0.32));
+      preview.style.left = `${area.left + pad}px`;
+      preview.style.top = `${area.top + pad}px`;
+      preview.style.width = `${Math.max(120, area.width - pad * 2)}px`;
+      preview.style.height = `${h}px`;
+      preview.textContent = "停靠到最顶部";
     } else {
-      const h = Math.min(260, Math.round(area.height * 0.35));
+      const h = Math.min(240, Math.round(area.height * 0.32));
       preview.style.left = `${area.left + pad}px`;
       preview.style.top = `${area.bottom - h - pad}px`;
       preview.style.width = `${Math.max(120, area.width - pad * 2)}px`;
       preview.style.height = `${h}px`;
-      preview.textContent = "停靠到底部";
+      preview.textContent = "停靠到最底部";
     }
   };
 
-  // 将初始屏幕坐标换算为窗口客户区坐标
-  const initX = startScreenX - (window.mozInnerScreenX ?? window.screenX);
-  const initY = startScreenY - (window.mozInnerScreenY ?? window.screenY);
-  renderPreview(computeDock(initX, initY));
+  // startClientX / startClientY 来自侧栏 iframe 内客户区坐标，直接加上 frameRect 偏移得到宿主坐标
+  renderPreview(computeDock(frameRect.left + startClientX, frameRect.top + startClientY));
 
   const cleanup = () => {
-    window.removeEventListener("mousemove", onMove, true);
-    window.removeEventListener("mouseup", onUp, true);
+    window.removeEventListener("mousemove", onHostMove, true);
+    window.removeEventListener("mouseup", onHostUp, true);
     window.removeEventListener("keydown", onKey, true);
+    try {
+      frameWin?.removeEventListener("mousemove", onFrameMove, true);
+      frameWin?.removeEventListener("mouseup", onFrameUp, true);
+      frameWin?.removeEventListener("keydown", onKey, true);
+    } catch {
+      // ignore detached iframe
+    }
     overlay.remove();
+    if (activeDockCleanup === cleanup) activeDockCleanup = null;
   };
+  activeDockCleanup = cleanup;
 
-  const onMove = (e: MouseEvent) => {
-    e.preventDefault();
-    renderPreview(computeDock(e.clientX, e.clientY));
-  };
-
-  const onUp = (e: MouseEvent) => {
-    e.preventDefault();
-    const finalDock = computeDock(e.clientX, e.clientY);
+  const finish = (clientX: number, clientY: number) => {
+    const finalDock = computeDock(clientX, clientY);
     cleanup();
     if (finalDock !== getDockPosition()) {
       setDockPosition(finalDock);
     }
+  };
+
+  const onHostMove = (e: MouseEvent) => {
+    e.preventDefault();
+    if ((e.buttons & 1) === 0) {
+      finish(e.clientX, e.clientY);
+      return;
+    }
+    renderPreview(computeDock(e.clientX, e.clientY));
+  };
+
+  const onHostUp = (e: MouseEvent) => {
+    e.preventDefault();
+    finish(e.clientX, e.clientY);
+  };
+
+  // 鼠标按下起源于 iframe 内时，Gecko 会把拖动中的 mousemove/mouseup 发给 iframe 窗口
+  const onFrameMove = (e: MouseEvent) => {
+    e.preventDefault();
+    const hx = frameRect.left + e.clientX;
+    const hy = frameRect.top + e.clientY;
+    if ((e.buttons & 1) === 0) {
+      finish(hx, hy);
+      return;
+    }
+    renderPreview(computeDock(hx, hy));
+  };
+
+  const onFrameUp = (e: MouseEvent) => {
+    e.preventDefault();
+    finish(frameRect.left + e.clientX, frameRect.top + e.clientY);
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -301,7 +365,17 @@ export function startDockDrag(window: Window, startScreenX: number, startScreenY
     }
   };
 
-  window.addEventListener("mousemove", onMove, true);
-  window.addEventListener("mouseup", onUp, true);
+  // 防止 unused 警告
+  void lastDock;
+
+  window.addEventListener("mousemove", onHostMove, true);
+  window.addEventListener("mouseup", onHostUp, true);
   window.addEventListener("keydown", onKey, true);
+  try {
+    frameWin?.addEventListener("mousemove", onFrameMove, true);
+    frameWin?.addEventListener("mouseup", onFrameUp, true);
+    frameWin?.addEventListener("keydown", onKey, true);
+  } catch {
+    // ignore
+  }
 }

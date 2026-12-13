@@ -43,16 +43,48 @@ function itemYear(item: any): string {
   }
 }
 
-function hasPdf(item: any): boolean {
-  if (item.isPDFAttachment?.()) return true;
-  if (!item.isRegularItem?.()) return false;
+function classifyAttachment(attachment: any): string {
+  if (!attachment) return "";
+  const mime = String(attachment.attachmentContentType ?? "").toLowerCase();
+  const path = String(attachment.attachmentPath ?? attachment.getField?.("title") ?? "").toLowerCase();
+  if (mime === "application/pdf" || path.endsWith(".pdf")) return "pdf";
+  if (mime === "application/epub+zip" || path.endsWith(".epub")) return "epub";
+  if (mime === "text/html" || path.endsWith(".html") || path.endsWith(".htm")) return "html";
+  if (
+    mime.includes("word") ||
+    mime.includes("officedocument") ||
+    mime.includes("ms-excel") ||
+    mime.includes("ms-powerpoint") ||
+    /\.(docx?|pptx?|xlsx?|rtf)$/.test(path)
+  ) {
+    return "office";
+  }
+  if (mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg|bmp|tiff?)$/.test(path)) {
+    return "image";
+  }
+  if (mime.startsWith("text/") || /\.(md|markdown|txt|csv|json|tex|bib)$/.test(path)) {
+    return "text";
+  }
+  return "";
+}
+
+function detectFormat(item: any): string {
+  if (item.isNote?.()) return "note";
+  if (item.isAttachment?.()) return classifyAttachment(item);
+  if (!item.isRegularItem?.()) return "";
   try {
-    return (item.getAttachments() as number[]).some((id) => {
-      const attachment = Z().Items.get(id);
-      return attachment?.attachmentContentType === "application/pdf";
-    });
+    const formats = (item.getAttachments() as number[])
+      .map((id) => classifyAttachment(Z().Items.get(id)))
+      .filter(Boolean);
+    if (formats.includes("pdf")) return "pdf";
+    if (formats.includes("epub")) return "epub";
+    if (formats.includes("office")) return "office";
+    if (formats.includes("html")) return "html";
+    if (formats.includes("text")) return "text";
+    if (formats.includes("image")) return "image";
+    return "";
   } catch {
-    return false;
+    return "";
   }
 }
 
@@ -69,15 +101,17 @@ function toLeaf(item: any): ItemLeaf {
   } catch {
     creator = "";
   }
+  const format = detectFormat(item);
   return {
     kind: "item",
     id: item.id,
     key: item.key,
     title: title || "（无标题）",
     itemType: item.itemType,
+    format: format || undefined,
     creator,
     year: itemYear(item),
-    hasPdf: hasPdf(item),
+    hasPdf: format === "pdf",
   };
 }
 

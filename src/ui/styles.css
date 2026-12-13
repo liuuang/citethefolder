@@ -689,7 +689,7 @@
 }
 
 .ctf-tm-block.is-collection.is-container {
-  background: color-mix(in srgb, var(--tm-hue) 10%, var(--ctf-bg));
+  background: color-mix(in srgb, var(--tm-hue) 8%, var(--ctf-bg));
 }
 
 .ctf-tm-block.is-collection.is-leaf {
@@ -697,7 +697,7 @@
 }
 
 .ctf-tm-block.is-item {
-  background: color-mix(in srgb, var(--tm-hue) 26%, var(--ctf-bg));
+  background: color-mix(in srgb, var(--tm-hue) 32%, var(--ctf-bg));
 }
 
 .ctf-tm-block.is-hovered {
@@ -837,4 +837,60 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+.ctf-tm-tooltip {
+  position: absolute;
+  z-index: 90;
+  max-width: 224px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--ctf-surface);
+  border: 1px solid var(--ctf-border);
+  box-shadow: var(--ctf-menu-shadow);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ctf-tm-tooltip-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--ctf-text-muted);
+}
+
+.ctf-tm-tooltip-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.ctf-tm-tooltip-kind {
+  font-weight: 600;
+}
+
+.ctf-tm-tooltip-title {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ctf-text);
+  word-break: break-word;
+}
+
+.ctf-tm-tooltip-meta {
+  font-size: 10.5px;
+  color: var(--ctf-text-muted);
+}
+
+.ctf-tm-tooltip-note {
+  margin-top: 2px;
+  padding-top: 3px;
+  border-top: 1px solid var(--ctf-border);
+  font-size: 10.5px;
+  color: var(--ctf-text-muted);
+  word-break: break-word;
 }
