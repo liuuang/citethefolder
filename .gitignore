@@ -1,0 +1,7 @@
+node_modules/
+.scaffold/
+.env
+zotero-dev/
+*.xpi
+*.log
+*.tsbuildinfo

@@ -1,0 +1,52 @@
+{
+  "name": "citethefolder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "以思维导图视窗浏览、批注并双向管理 Zotero 分类",
+  "license": "AGPL-3.0-only",
+  "author": "CiteTheFolder",
+  "homepage": "https://github.com/liuuang/citethefolder#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liuuang/citethefolder.git"
+  },
+  "config": {
+    "addonName": "CiteTheFolder",
+    "addonID": "citethefolder@plugin.local",
+    "addonRef": "citethefolder",
+    "addonInstance": "CiteTheFolder",
+    "prefsPrefix": "extensions.zotero.citethefolder"
+  },
+  "scripts": {
+    "start": "zotero-plugin serve",
+    "build": "zotero-plugin build && npm run typecheck",
+    "typecheck": "tsc --noEmit && tsc -p src/ui",
+    "test": "vitest run",
+    "release": "zotero-plugin release"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0",
+    "zotero-plugin-scaffold": "^0.9.3",
+    "zotero-types": "^4.1.3"
+  },
+  "overrides": {
+    "epubjs": "^0.3.93",
+    "pdfjs-dist": "^5.4.0"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.12.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "prettier": {
+    "printWidth": 90,
+    "tabWidth": 2,
+    "endOfLine": "lf"
+  }
+}

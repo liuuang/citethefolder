@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>CiteTheFolder</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      html,
+      body,
+      #root {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        background: transparent;
+        color: CanvasText;
+        font-family: system-ui, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // 热重载后避免 chrome 资源缓存混入旧版本。
+      const assetVersion = Date.now().toString();
+      const stylesheet = document.createElement("link");
+      stylesheet.rel = "stylesheet";
+      stylesheet.href = `ui/app.css?v=${assetVersion}`;
+      stylesheet.onload = stylesheet.onerror = () => {
+        const script = document.createElement("script");
+        script.src = `ui/app.js?v=${assetVersion}`;
+        document.body.appendChild(script);
+      };
+      document.head.appendChild(stylesheet);
+    </script>
+  </body>
+</html>
