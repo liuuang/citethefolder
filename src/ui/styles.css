@@ -170,6 +170,15 @@
   transition: background 0.12s ease, color 0.12s ease;
 }
 
+.ctf-icon-action {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .ctf-ghost-btn:hover {
   background: var(--ctf-surface-alt);
   color: var(--ctf-text);
@@ -899,4 +908,48 @@
   font-size: 10.5px;
   color: var(--ctf-text-muted);
   word-break: break-word;
+}
+
+/* Help Modal */
+.ctf-help-modal {
+  width: min(380px, 100%);
+  gap: 8px;
+}
+
+.ctf-help-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ctf-text);
+}
+
+.ctf-help-list strong {
+  font-weight: 600;
+}
+
+.ctf-help-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ctf-border);
+  font-size: 11px;
+  color: var(--ctf-text-muted);
+}
+
+.ctf-help-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ctf-help-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
 }

@@ -7,6 +7,7 @@ import {
   type CollectionTree,
   type Crumb,
   type ItemLeaf,
+  type SortMode,
   type Target,
   type TreeNode,
 } from "../domain/types";
@@ -115,11 +116,90 @@ function toLeaf(item: any): ItemLeaf {
   };
 }
 
+/** 读取 Zotero 主界面条目列表的当前排序列与方向。 */
+function getZoteroItemSort(): { field: string; dir: 1 | -1 } {
+  try {
+    const p = Z().getActiveZoteroPane();
+    const field = p?.getSortField?.();
+    const dir = p?.getSortDirection?.();
+    return {
+      field: typeof field === "string" && field ? field : "title",
+      dir: dir === -1 ? -1 : 1,
+    };
+  } catch {
+    return { field: "title", dir: 1 };
+  }
+}
+
+/** 若目标分类正是 Zotero 主界面当前显示的分类，直接读取 itemsView 的精确排序索引。 */
+function activeViewItemOrder(collectionID: number): Map<number, number> | null {
+  try {
+    const p = Z().getActiveZoteroPane();
+    const selectedCol = p?.getSelectedCollection?.();
+    if (!selectedCol || selectedCol.id !== collectionID) return null;
+    const view = p?.itemsView;
+    if (!view || typeof view.rowCount !== "number") return null;
+    const order = new Map<number, number>();
+    for (let i = 0; i < view.rowCount; i++) {
+      const row = view.getRow?.(i);
+      const id = row?.ref?.id ?? row?.id;
+      if (typeof id === "number" && !order.has(id)) {
+        order.set(id, i);
+      }
+    }
+    return order.size > 0 ? order : null;
+  } catch {
+    return null;
+  }
+}
+
+function itemSortKey(item: any, field: string): string {
+  try {
+    if (field === "title") return toSortTitle(item);
+    if (field === "dateAdded" || field === "dateModified") {
+      return String(item[field] ?? "");
+    }
+    if (field === "itemType") return String(item.itemType ?? "");
+    if (field === "year") return itemYear(item);
+    if (field === "firstCreator" || field === "creator") {
+      return item.isRegularItem?.() ? String(item.getField("firstCreator") ?? "") : "";
+    }
+    if (field === "date") {
+      return String(item.getField?.("date", true, true) ?? "");
+    }
+    if (typeof item.getField === "function") {
+      return String(item.getField(field, true, true) ?? "");
+    }
+    return toSortTitle(item);
+  } catch {
+    return "";
+  }
+}
+
 /** 分类中可见的顶层条目：常规文献、独立附件、独立笔记（不含导图笔记本身）。 */
-function visibleItems(collection: any): any[] {
-  return (collection.getChildItems(false, false) as any[])
-    .filter((item) => !item.deleted && item.isTopLevelItem?.() !== false && !isMapNote(item))
-    .sort((a, b) => toSortTitle(a).localeCompare(toSortTitle(b)));
+function visibleItems(collection: any, sortMode: SortMode): any[] {
+  const list = (collection.getChildItems(false, false) as any[]).filter(
+    (item) => !item.deleted && item.isTopLevelItem?.() !== false && !isMapNote(item),
+  );
+
+  if (sortMode === "zotero") {
+    const exactOrder = activeViewItemOrder(collection.id);
+    const { field, dir } = getZoteroItemSort();
+    return list.sort((a, b) => {
+      if (exactOrder) {
+        const ia = exactOrder.get(a.id);
+        const ib = exactOrder.get(b.id);
+        if (ia !== undefined && ib !== undefined) return ia - ib;
+        if (ia !== undefined) return -1;
+        if (ib !== undefined) return 1;
+      }
+      const cmp = Z().localeCompare(itemSortKey(a, field), itemSortKey(b, field));
+      if (cmp !== 0) return cmp * dir;
+      return Z().localeCompare(toSortTitle(a), toSortTitle(b));
+    });
+  }
+
+  return list.sort((a, b) => toSortTitle(a).localeCompare(toSortTitle(b)));
 }
 
 function toSortTitle(item: any): string {
@@ -136,13 +216,16 @@ function sortCollections(collections: any[]): any[] {
     .sort((a, b) => Z().localeCompare(a.name, b.name));
 }
 
-export function buildTree(target: Target): { root: CollectionTree; truncated: boolean } {
+export function buildTree(
+  target: Target,
+  sortMode: SortMode = "zotero",
+): { root: CollectionTree; truncated: boolean } {
   let budget = MAX_NODES;
   let truncated = false;
 
   const build = (collection: any): CollectionTree => {
     const subCollections = sortCollections(collection.getChildCollections(false));
-    const items = visibleItems(collection);
+    const items = visibleItems(collection, sortMode);
     const children: TreeNode[] = [];
     for (const sub of subCollections) {
       if (budget <= 0) {

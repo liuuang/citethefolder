@@ -16,6 +16,7 @@ import {
   type Crumb,
   type MapMeta,
   type MindmapSnapshot,
+  type SortMode,
   type Target,
 } from "../domain/types";
 import { call, getInitialTarget, getViewMode, onHostEvent } from "./bridge";
@@ -28,6 +29,7 @@ import { TreemapView } from "./components/TreemapView";
 import { syncHostTheme } from "./theme";
 
 const VIEW_STYLE_KEY = "citethefolder.viewStyle";
+const SORT_MODE_KEY = "citethefolder.sortMode";
 
 function readInitialViewStyle(): ViewStyle {
   try {
@@ -37,6 +39,16 @@ function readInitialViewStyle(): ViewStyle {
     // ignore storage errors
   }
   return "treemap";
+}
+
+function readInitialSortMode(): SortMode {
+  try {
+    const saved = window.localStorage.getItem(SORT_MODE_KEY);
+    if (saved === "zotero" || saved === "auto") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "zotero";
 }
 
 type FlowNode = CollectionFlowNode | ItemFlowNode;
@@ -59,6 +71,7 @@ function MindmapWorkspace() {
 
   const [target, setTarget] = useState<Target | null>(() => getInitialTarget());
   const [viewStyle, setViewStyle] = useState<ViewStyle>(() => readInitialViewStyle());
+  const [sortMode, setSortMode] = useState<SortMode>(() => readInitialSortMode());
   const [followSelection, setFollowSelection] = useState<boolean>(mode === "sidebar");
   const [snapshot, setSnapshot] = useState<MindmapSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -66,6 +79,7 @@ function MindmapWorkspace() {
   const [toast, setToast] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [annotating, setAnnotating] = useState<LaidOutNode | null>(null);
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; copy: boolean } | null>(null);
 
@@ -75,10 +89,14 @@ function MindmapWorkspace() {
   targetRef.current = target;
   const viewStyleRef = useRef(viewStyle);
   viewStyleRef.current = viewStyle;
+  const sortModeRef = useRef(sortMode);
+  sortModeRef.current = sortMode;
   const annotatingRef = useRef(annotating);
   annotatingRef.current = annotating;
   const contextMenuRef = useRef(contextMenu);
   contextMenuRef.current = contextMenu;
+  const helpOpenRef = useRef(helpOpen);
+  helpOpenRef.current = helpOpen;
   const canvasRef = useRef<HTMLDivElement | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -86,8 +104,9 @@ function MindmapWorkspace() {
   }, []);
 
   const loadSnapshot = useCallback(
-    async (nextTarget: Target | null, styleOverride?: ViewStyle) => {
+    async (nextTarget: Target | null, styleOverride?: ViewStyle, sortOverride?: SortMode) => {
       const activeStyle = styleOverride ?? viewStyleRef.current;
+      const activeSort = sortOverride ?? sortModeRef.current;
       try {
         let resolvedTarget = nextTarget;
         if (!resolvedTarget) {
@@ -97,7 +116,7 @@ function MindmapWorkspace() {
           activeStyle === "mindmap" && resolvedTarget
             ? { libraryID: resolvedTarget.libraryID, collectionID: null }
             : resolvedTarget;
-        const snap = await call("getSnapshot", { target: fetchTarget });
+        const snap = await call("getSnapshot", { target: fetchTarget, sortMode: activeSort });
         setSnapshot(snap);
         if (resolvedTarget) {
           if (!targetEquals(targetRef.current, resolvedTarget)) {
@@ -124,6 +143,17 @@ function MindmapWorkspace() {
     }
     setViewStyle(next);
     void loadSnapshot(targetRef.current, next);
+  }, [loadSnapshot]);
+
+  const toggleSortMode = useCallback(() => {
+    const next: SortMode = sortModeRef.current === "zotero" ? "auto" : "zotero";
+    try {
+      window.localStorage.setItem(SORT_MODE_KEY, next);
+    } catch {
+      // ignore
+    }
+    setSortMode(next);
+    void loadSnapshot(targetRef.current, undefined, next);
   }, [loadSnapshot]);
 
   useEffect(() => {
@@ -458,6 +488,11 @@ function MindmapWorkspace() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (helpOpenRef.current) {
+        e.preventDefault();
+        setHelpOpen(false);
+        return;
+      }
       if (annotatingRef.current || contextMenuRef.current) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
@@ -827,6 +862,7 @@ function MindmapWorkspace() {
       <TopBar
         mode={mode}
         viewStyle={viewStyle}
+        sortMode={sortMode}
         breadcrumbs={displayBreadcrumbs}
         libraryID={snapshot.target.libraryID}
         isLibraryRoot={Boolean(isLibraryRoot)}
@@ -836,6 +872,9 @@ function MindmapWorkspace() {
         matchCount={searchResult.matches.size}
         truncated={snapshot.truncated}
         onToggleViewStyle={toggleViewStyle}
+        onToggleSortMode={toggleSortMode}
+        onToggleHelp={() => setHelpOpen((v) => !v)}
+        helpOpen={helpOpen}
         onNavigate={navigateTo}
         onSearchChange={setSearch}
         onToggleFollow={() => setFollowSelection((v) => !v)}
@@ -858,6 +897,7 @@ function MindmapWorkspace() {
           <TreemapView
             snapshot={snapshot}
             compact={compact}
+            sortMode={sortMode}
             search={search}
             matches={searchResult.matches}
             selectedKey={selectedKey}
@@ -897,12 +937,6 @@ function MindmapWorkspace() {
               proOptions={{ hideAttribution: true }}
               colorMode="system"
             />
-
-            {!compact && (
-              <div className="ctf-hint-bar">
-                双击子分类下钻 · 双击文献打开 PDF · 拖拽到分类移动（按住 Ctrl 复制）· 右键更多操作
-              </div>
-            )}
           </>
         )}
       </div>
@@ -937,6 +971,44 @@ function MindmapWorkspace() {
           onSave={(note, color) => handleSaveAnnotation(annotating, note, color)}
           onClose={() => setAnnotating(null)}
         />
+      )}
+
+      {helpOpen && (
+        <div className="ctf-modal-backdrop" onClick={() => setHelpOpen(false)}>
+          <div className="ctf-modal ctf-help-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="ctf-modal-header">
+              <span className="ctf-modal-title">CiteTheFolder 使用说明</span>
+              <button
+                type="button"
+                className="ctf-icon-btn"
+                onClick={() => setHelpOpen(false)}
+                aria-label="关闭"
+              >
+                ×
+              </button>
+            </div>
+            <ul className="ctf-help-list">
+              <li><strong>单击</strong>：同步选中 Zotero 对应分类/文献，并聚焦当前分支（点击空白取消聚焦）。</li>
+              <li><strong>双击</strong>：分类下钻进入，文献直接打开 PDF 或条目。</li>
+              <li><strong>拖拽归类</strong>：拖动文献或子分类到目标分类即可移动（按住 Ctrl 为复制）。</li>
+              <li><strong>右键菜单</strong>：右键分类弹出 Zotero 原生文件夹菜单；右键文献可编辑批注与颜色。</li>
+              <li><strong>快捷键</strong>：按 Esc 返回上级父分类。</li>
+              <li><strong>停靠位置</strong>：拖动顶部左上角手柄可停靠到视窗最上、最下、最左或最右。</li>
+              <li><strong>顶部图标</strong>：依次为「原序 / 自主排序」「矩形树图 / 连贯导图」「独立标签页打开」。</li>
+            </ul>
+            <div className="ctf-help-legend">
+              <span><i style={{ background: "#64748b" }} />嵌套文件夹</span>
+              <span><i style={{ background: "#d97706" }} />空文件夹</span>
+              <span><i style={{ background: "#e11d48" }} />PDF</span>
+              <span><i style={{ background: "#10b981" }} />EPUB/书籍</span>
+              <span><i style={{ background: "#0ea5e9" }} />网页/HTML</span>
+              <span><i style={{ background: "#3b82f6" }} />期刊</span>
+              <span><i style={{ background: "#8b5cf6" }} />会议/预印本</span>
+              <span><i style={{ background: "#f97316" }} />Office</span>
+              <span><i style={{ background: "#eab308" }} />笔记</span>
+            </div>
+          </div>
+        </div>
       )}
 
       {toast && <div className="ctf-toast">{toast}</div>}

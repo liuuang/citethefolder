@@ -1,6 +1,6 @@
 /** WizTree 风格矩形树图（Squarified Treemap）纯布局引擎。 */
 
-import { annotationKey, type CollectionTree, type TreeNode } from "./types";
+import { annotationKey, type CollectionTree, type SortMode, type TreeNode } from "./types";
 
 export interface Rect {
   x: number;
@@ -31,6 +31,7 @@ export interface TreemapOptions {
   width: number;
   height: number;
   compact?: boolean;
+  sortMode?: SortMode;
 }
 
 const PADDING_COMPACT = 3;
@@ -83,11 +84,12 @@ function rowSum(row: WeightedChild[]): number {
 function squarify(
   items: WeightedChild[],
   bounds: Rect,
+  preserveOrder: boolean,
 ): { item: WeightedChild; rect: Rect }[] {
   const result: { item: WeightedChild; rect: Rect }[] = [];
   if (items.length === 0 || bounds.width <= 0 || bounds.height <= 0) return result;
 
-  const sorted = [...items].sort((a, b) => b.weight - a.weight);
+  const sorted = preserveOrder ? [...items] : [...items].sort((a, b) => b.weight - a.weight);
   const totalWeight = sorted.reduce((acc, it) => acc + it.weight, 0);
   if (totalWeight <= 0) return result;
 
@@ -162,9 +164,10 @@ function squarify(
 
 /** 计算整棵分类树的嵌套矩形树图块列表（按绘制顺序：父块在前，子块在后）。 */
 export function layoutTreemap(root: CollectionTree, options: TreemapOptions): TreemapBlock[] {
-  const { width, height, compact = false } = options;
+  const { width, height, compact = false, sortMode = "zotero" } = options;
   if (width <= 0 || height <= 0) return [];
 
+  const preserveOrder = sortMode === "zotero";
   const pad = compact ? PADDING_COMPACT : PADDING_COMFORTABLE;
   const headerH = compact ? HEADER_COMPACT : HEADER_COMFORTABLE;
   const blocks: TreemapBlock[] = [];
@@ -190,7 +193,7 @@ export function layoutTreemap(root: CollectionTree, options: TreemapOptions): Tr
       weight: nodeWeight(child),
     }));
 
-    const laid = squarify(weighted, innerBounds);
+    const laid = squarify(weighted, innerBounds, preserveOrder);
     const branchesHere = !hasBranched && laid.length > 1;
     const nextHasBranched = hasBranched || branchesHere;
 

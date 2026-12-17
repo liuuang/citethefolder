@@ -49,6 +49,9 @@ export interface Crumb {
   name: string;
 }
 
+/** 排列顺序：zotero = 跟随 Zotero 主视角原始顺序（默认）；auto = 按权重/面积自主排列。 */
+export type SortMode = "zotero" | "auto";
+
 /** 视图目标：某个库的根，或某个分类。 */
 export interface Target {
   libraryID: number;

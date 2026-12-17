@@ -102,4 +102,25 @@ describe("layoutTreemap", () => {
     const branchSet = new Set(level2.map((b) => b.branchIndex));
     expect(branchSet.size).toBe(3);
   });
+
+  it("zotero 原序模式保持输入顺序，auto 模式按权重降序排列", () => {
+    const smallFirst = makeCol(2, "A-Small", [makeItem(1, "1")]);
+    const bigSecond = makeCol(3, "B-Big", [
+      makeItem(2, "2"),
+      makeItem(3, "3"),
+      makeItem(4, "4"),
+      makeItem(5, "5"),
+    ]);
+    const root = makeCol(1, "Root", [smallFirst, bigSecond]);
+
+    const zoteroBlocks = layoutTreemap(root, { width: 500, height: 300, sortMode: "zotero" });
+    const zoteroTop = zoteroBlocks.filter((b) => b.depth === 1);
+    expect(zoteroTop[0]!.node.id).toBe(2);
+    expect(zoteroTop[1]!.node.id).toBe(3);
+
+    const autoBlocks = layoutTreemap(root, { width: 500, height: 300, sortMode: "auto" });
+    const autoTop = autoBlocks.filter((b) => b.depth === 1);
+    expect(autoTop[0]!.node.id).toBe(3);
+    expect(autoTop[1]!.node.id).toBe(2);
+  });
 });

@@ -1,7 +1,7 @@
 /** RPC 处理函数：把 UI 请求映射到 Zotero 读写。 */
 
 import type { RpcArgs, RpcMethod, RpcResult } from "../shared/api";
-import type { MindmapSnapshot, Target } from "../domain/types";
+import type { MindmapSnapshot, SortMode, Target } from "../domain/types";
 import * as svc from "./collectionService";
 import { readMeta, writeMeta } from "./noteStorage";
 
@@ -9,8 +9,8 @@ type Handlers = {
   [M in RpcMethod]: (args: RpcArgs<M>) => RpcResult<M> | Promise<RpcResult<M>>;
 };
 
-export function getSnapshot(target: Target): MindmapSnapshot {
-  const { root, truncated } = svc.buildTree(target);
+export function getSnapshot(target: Target, sortMode: SortMode = "zotero"): MindmapSnapshot {
+  const { root, truncated } = svc.buildTree(target, sortMode);
   const { meta, noteID } = readMeta(target.collectionID, root.key);
   return {
     target,
@@ -28,15 +28,16 @@ export function createHandlers(
   startDockDrag: (screenX: number, screenY: number) => void,
 ): Handlers {
   return {
-    getSnapshot: ({ target }) => {
+    getSnapshot: ({ target, sortMode }) => {
       const resolved = target ?? svc.selectedTarget();
       if (!resolved) return null;
+      const mode = sortMode ?? "zotero";
       try {
-        return getSnapshot(resolved);
+        return getSnapshot(resolved, mode);
       } catch (error) {
         // 目标分类被删除时回退到库根。
         if (resolved.collectionID !== null && error instanceof svc.UserError) {
-          return getSnapshot({ libraryID: resolved.libraryID, collectionID: null });
+          return getSnapshot({ libraryID: resolved.libraryID, collectionID: null }, mode);
         }
         throw error;
       }

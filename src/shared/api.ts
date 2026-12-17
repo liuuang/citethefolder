@@ -1,11 +1,14 @@
 /** 宿主与 UI 之间的消息协议。 */
 
-import type { MapMeta, MindmapSnapshot, Target } from "../domain/types";
+import type { MapMeta, MindmapSnapshot, SortMode, Target } from "../domain/types";
 
 export const BRIDGE_CHANNEL = "citethefolder-bridge";
 
 export interface RpcMethods {
-  getSnapshot: { args: { target: Target | null }; result: MindmapSnapshot | null };
+  getSnapshot: {
+    args: { target: Target | null; sortMode?: SortMode };
+    result: MindmapSnapshot | null;
+  };
   getSelection: { args: null; result: Target | null };
   saveMeta: { args: { target: Target; meta: MapMeta; force?: boolean }; result: { noteID: number | null } };
   moveItem: {

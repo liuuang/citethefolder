@@ -107,9 +107,30 @@ export function createHooks(addon: Addon) {
       };
     }
 
+    const itemsTree = window.document.getElementById("zotero-items-tree");
+    let lastSortKey = "";
+    const readSortKey = () => {
+      try {
+        return `${zp?.getSortField?.() ?? ""}:${zp?.getSortDirection?.() ?? ""}`;
+      } catch {
+        return "";
+      }
+    };
+    lastSortKey = readSortKey();
+    const checkSortChange = () => {
+      setTimeout(() => {
+        const next = readSortKey();
+        if (next && next !== lastSortKey) {
+          lastSortKey = next;
+          scheduleChanged();
+        }
+      }, 80);
+    };
+
     tree?.addEventListener("select", scheduleEmit);
     tree?.addEventListener("click", scheduleEmit);
     tree?.addEventListener("keyup", scheduleEmit);
+    itemsTree?.addEventListener("click", checkSortChange);
 
     selectionCleanups.set(window, () => {
       if (timer !== null) clearTimeout(timer);
@@ -119,6 +140,7 @@ export function createHooks(addon: Addon) {
       tree?.removeEventListener("select", scheduleEmit);
       tree?.removeEventListener("click", scheduleEmit);
       tree?.removeEventListener("keyup", scheduleEmit);
+      itemsTree?.removeEventListener("click", checkSortChange);
       selectionCleanups.delete(window);
     });
   };

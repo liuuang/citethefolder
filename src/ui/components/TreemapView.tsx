@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { nodeVisualStyle } from "../../domain/formatColor";
 import type { LaidOutNode } from "../../domain/layout";
 import { layoutTreemap, type TreemapBlock } from "../../domain/treemap";
-import { annotationKey, type MindmapSnapshot } from "../../domain/types";
+import { annotationKey, type MindmapSnapshot, type SortMode } from "../../domain/types";
 
 interface TreemapViewProps {
   snapshot: MindmapSnapshot;
   compact: boolean;
+  sortMode: SortMode;
   search: string;
   matches: Set<string>;
   selectedKey: string | null;
@@ -36,7 +37,7 @@ function blockToLaidOut(block: TreemapBlock): LaidOutNode {
 }
 
 export function TreemapView(props: TreemapViewProps) {
-  const { snapshot, compact, search, matches } = props;
+  const { snapshot, compact, sortMode, search, matches } = props;
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [hovered, setHovered] = useState<TreemapBlock | null>(null);
@@ -67,8 +68,9 @@ export function TreemapView(props: TreemapViewProps) {
       width: size.width,
       height: size.height,
       compact,
+      sortMode,
     });
-  }, [snapshot.root, size.width, size.height, compact]);
+  }, [snapshot.root, size.width, size.height, compact, sortMode]);
 
   const hasSearch = search.trim().length > 0;
   const hoveredAnn = hovered ? snapshot.meta.annotations[annotationKey(hovered.node)] : undefined;
@@ -330,35 +332,6 @@ export function TreemapView(props: TreemapViewProps) {
               <div className="ctf-tm-tooltip-note">{hoveredAnn.note}</div>
             )}
           </div>
-        )}
-      </div>
-
-      <div className="ctf-tm-statusbar">
-        {hovered && hoveredStyle ? (
-          <>
-            <span
-              className="ctf-tm-tooltip-swatch"
-              style={{ backgroundColor: hoveredAnn?.color || hoveredStyle.color }}
-            />
-            <span className="ctf-tm-status-name">
-              {hovered.node.kind === "collection"
-                ? hovered.node.name
-                : hovered.node.title}
-            </span>
-            <span className="ctf-tm-status-meta">
-              {hoveredStyle.label}
-              {hovered.node.kind === "collection"
-                ? ` · ${hovered.node.childCollectionCount} 子分类 · ${hovered.node.itemCount} 文献`
-                : [hovered.node.creator, hovered.node.year].filter(Boolean).length > 0
-                  ? ` · ${[hovered.node.creator, hovered.node.year].filter(Boolean).join(" · ")}`
-                  : ""}
-              {hoveredAnn?.note ? ` · ${hoveredAnn.note}` : ""}
-            </span>
-          </>
-        ) : (
-          <span className="ctf-tm-status-meta">
-            双击下钻/打开 · Esc 返回上级 · 拖拽归类 · 右键菜单
-          </span>
         )}
       </div>
     </div>
