@@ -1,0 +1,62 @@
+name: Release CiteTheFolder
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          test "${GITHUB_REF_NAME}" = "v${VERSION}" || {
+            echo "Tag ${GITHUB_REF_NAME} does not match package version ${VERSION}"
+            exit 1
+          }
+
+      - run: npm test
+      - run: npm run build
+
+      - name: Publish XPI release
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v${VERSION}"
+          XPI=".scaffold/build/cite-the-folder.xpi"
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" \
+              --title "CiteTheFolder v${VERSION}" \
+              --generate-notes
+          fi
+          gh release upload "${TAG}" "${XPI}" --clobber
+
+      - name: Publish update manifest
+        shell: bash
+        run: |
+          if ! gh release view release >/dev/null 2>&1; then
+            gh release create release \
+              --title "Release Manifest" \
+              --notes "This release hosts update.json for Zotero automatic updates. Do not delete it." \
+              --prerelease
+          fi
+          gh release upload release .scaffold/build/update*.json --clobber
